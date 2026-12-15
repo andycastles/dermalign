@@ -1,0 +1,893 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover">
+<!-- Blocks every network request: photos cannot leave this page. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:">
+<title>DermAlign</title>
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#1b1c1d; --stage:#303132; --panel:#232425; --line:#3d3f41; --ctl:#343638; --ctl-h:#414447;
+  --text:#ececec; --dim:#a9adb0; --accent:#4fd8e6; --accent-ink:#06282c; --warn:#ffc24d; --bad:#ff8a75;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:grid;grid-template:auto minmax(0,1fr) auto / minmax(0,1fr) 312px;background:var(--bg);color:var(--text);
+  font:14px/1.4 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+button,select,input{font:inherit;color:inherit}
+button,select,.file{background:var(--ctl);border:1px solid var(--line);border-radius:5px;padding:5px 10px;cursor:pointer;min-height:32px}
+button:hover:not(:disabled),select:hover,.file:hover{background:var(--ctl-h)}
+button:disabled{opacity:.4;cursor:default}
+button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+:focus-visible,.file:focus-within{outline:2px solid var(--accent);outline-offset:1px}
+input[type=range]{width:100%;accent-color:var(--accent);margin:2px 0}
+input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px;margin:0}
+.file,aside{position:relative}
+.file input{position:absolute;width:1px;height:1px;opacity:0}
+[hidden]{display:none!important}
+
+header{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+.group{display:flex;gap:4px;align-items:center}
+#stage{position:relative;overflow:hidden;background:var(--stage);min-width:0;min-height:0}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#over{touch-action:none;cursor:crosshair;outline-offset:-3px}
+#drop{position:absolute;inset:0;display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:24px;background:var(--stage)}
+#drop.dragging{background:#303132d9}
+.zone{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;border:2px dashed #65696c;border-radius:8px;padding:16px;min-width:0}
+.zone.hot{border-color:var(--accent);background:#4fd8e61c}
+.zone h2{margin:0;font-size:20px;font-weight:600}
+.zone p{margin:0;color:var(--dim);max-width:34ch;overflow-wrap:anywhere}
+#toast{position:absolute;left:50%;top:44px;transform:translateX(-50%);max-width:min(90%,560px);background:#111213;border:1px solid var(--line);border-radius:6px;padding:9px 14px;pointer-events:none}
+
+aside{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;padding:0 14px 16px}
+section{padding:14px 0;border-bottom:1px solid var(--line)}
+section:last-child{border:0}
+h3{margin:0 0 8px;font-size:14px;font-weight:600}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between;margin:6px 0}
+.row>select{flex:1;min-width:0}
+label.sl{display:block;margin:8px 0}
+label.sl span{display:flex;justify-content:space-between}
+label.sl output{color:var(--dim)}
+label.ck{display:flex;gap:8px;align-items:center;margin:8px 0}
+.note{color:var(--dim);font-size:13px;margin:6px 0}
+.warn{color:var(--warn)} .bad{color:var(--bad)}
+table{width:100%;border-collapse:collapse}
+th{font-weight:400;color:var(--dim);font-size:13px;text-align:right;padding:2px 4px}
+th:first-child{text-align:left}
+td{padding:2px 4px;text-align:right;border-top:1px solid var(--line)}
+td:first-child{text-align:left}
+tr.sel td{background:#4fd8e626}
+td button{min-height:28px;padding:2px 7px;font-size:13px}
+.wrap{display:flex;flex-wrap:wrap;gap:6px}
+
+footer{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:2px 28px;align-items:baseline;padding:8px 12px;background:var(--panel);border-top:1px solid var(--line);min-height:40px}
+footer b{font-weight:600;font-size:16px}
+footer span{color:var(--dim)}
+footer .warn{color:var(--warn)} footer .bad{color:var(--bad)}
+kbd{font:inherit;font-size:12px;border:1px solid #65696c;border-radius:3px;padding:0 4px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0;font-size:13px}
+dd{margin:0;color:var(--dim)}
+#bar,#panelBtn{display:none}
+#bar{grid-column:1/-1;gap:6px 10px;align-items:center;flex-wrap:wrap;padding:8px 12px;background:var(--panel);border-top:1px solid var(--line)}
+#bar label{display:flex;align-items:center;gap:8px;flex:1 1 130px}
+header button,#bar button{touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#over,#gl{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:14px;max-width:min(94vw,700px)}
+dialog::backdrop{background:#000a}
+dialog img{display:block;max-width:100%;max-height:62vh;margin:10px auto}
+dialog a{color:var(--accent)}
+@media(max-width:800px),(pointer:coarse){
+  body{height:100dvh;grid-template:auto minmax(0,1fr) auto auto auto / minmax(0,1fr);
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  header{padding:6px 8px;gap:6px 5px}
+  header button,header .file,#bar button{min-height:40px;padding:6px 7px}
+  header .group:nth-child(2),header .group:nth-child(3){order:1}
+  body.panel #bar{display:none}
+  header .file{display:flex;align-items:center}
+  #bar{display:flex;padding:6px 8px}
+  #panelBtn{display:block}
+  #zin,#zout{display:none}
+  select,td button,aside button{min-height:40px;font-size:16px}
+  input[type=range]{height:32px}
+  aside{display:none;border:0;border-top:1px solid var(--line);max-height:42dvh}
+  body.panel aside{display:block}
+  footer{padding:5px 10px;gap:0 14px;height:68px;overflow:hidden;font-size:13px;align-content:start}
+  footer b{font-size:14px}
+  #drop{grid-template-columns:1fr;padding:12px;gap:10px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="group">
+    <label class="file">Original…<input type="file" id="fileO" accept="image/*"></label>
+    <label class="file">Final…<input type="file" id="fileF" accept="image/*"></label>
+  </div>
+  <div class="group" role="group" aria-label="Tool">
+    <button data-tool="pin" aria-pressed="true">Pins</button>
+    <button data-tool="probe" aria-pressed="false">Probe</button>
+    <button data-tool="pan" aria-pressed="false">Pan</button>
+  </div>
+  <div class="group" role="group" aria-label="View">
+    <button data-view="overlay" aria-pressed="true">Overlay</button>
+    <button data-view="side" aria-pressed="false">Side by side</button>
+  </div>
+  <div class="group">
+    <button id="undo" disabled>Undo</button><button id="redo" disabled>Redo</button>
+  </div>
+  <div class="group">
+    <button id="zout" aria-label="Zoom out">−</button><button id="fit">Fit</button><button id="zin" aria-label="Zoom in">+</button>
+    <button id="panelBtn" aria-expanded="false">More</button>
+  </div>
+</header>
+
+<main id="stage">
+  <canvas id="gl"></canvas>
+  <canvas id="over" tabindex="0" aria-label="Photo workspace"></canvas>
+  <div id="drop">
+    <div class="zone" data-slot="O"><h2>Original photo</h2><p id="nameO">Drop the earlier photo here. It stays fixed.</p><button data-pick="O">Choose file</button></div>
+    <div class="zone" data-slot="F"><h2>Final photo</h2><p id="nameF">Drop the later photo here. It will be warped to match.</p><button data-pick="F">Choose file</button></div>
+  </div>
+  <div id="toast" role="status" hidden></div>
+</main>
+
+<aside>
+  <section>
+    <h3>Final layer</h3>
+    <label class="sl"><span>Opacity <output id="opacityV"></output></span><input type="range" id="opacity" min="0" max="100" value="50"></label>
+    <label class="sl"><span>Brightness <output id="brightV"></output></span><input type="range" id="bright" min="-100" max="100" value="0"></label>
+    <label class="sl"><span>Contrast <output id="contrastV"></output></span><input type="range" id="contrast" min="-100" max="100" value="0"></label>
+    <div class="wrap">
+      <button id="blink" aria-pressed="false">Blink</button>
+      <button id="diff" aria-pressed="false">Difference</button>
+      <button id="resetAdj">Reset sliders</button>
+    </div>
+    <label class="ck" id="rawRow"><input type="checkbox" id="raw" checked>Show final photo unwarped in side by side</label>
+  </section>
+  <section>
+    <h3>Warp</h3>
+    <div class="row"><select id="model" aria-label="Warp type">
+      <option value="auto">Auto (by number of pins)</option>
+      <option value="translate">Move only</option>
+      <option value="similarity">Move, rotate, scale</option>
+      <option value="affine">Affine</option>
+      <option value="homography">Homography (flat surface)</option>
+      <option value="tps">Thin-plate spline (curved)</option>
+    </select></div>
+    <label class="sl" id="smoothRow"><span>Smoothness <output id="smoothV"></output></span><input type="range" id="smooth" min="0" max="100" value="0"></label>
+    <div id="warpInfo" class="note"></div>
+  </section>
+  <section>
+    <h3>Pins</h3>
+    <div id="pinList"></div>
+    <div class="wrap" style="margin-top:8px"><button id="clearPins">Clear pins</button></div>
+  </section>
+  <section>
+    <h3>Probe marks</h3>
+    <div id="markList"></div>
+  </section>
+  <section>
+    <h3>Loupe</h3>
+    <label class="ck"><input type="checkbox" id="loupe" checked>Show loupe</label>
+    <label class="sl"><span>Magnification <output id="loupeZV"></output></span><input type="range" id="loupeZ" min="2" max="12" value="4"></label>
+  </section>
+  <section>
+    <h3>Export</h3>
+    <label class="sl"><span>Final opacity in PNG <output id="expOpV"></output></span><input type="range" id="expOp" min="0" max="100" value="50"></label>
+    <label class="ck"><input type="checkbox" id="expPins">Draw pins and marks</label>
+    <div class="wrap">
+      <button id="savePng">Save PNG</button>
+      <button id="saveJson">Save pins (JSON)</button>
+      <label class="file">Load pins…<input type="file" id="loadJson" accept=".json,application/json"></label>
+    </div>
+  </section>
+  <section>
+    <h3>Controls</h3>
+    <dl>
+      <dt>Drag any point</dt><dd>pin it and pull the final photo into line</dd>
+      <dt>Click</dt><dd>drop a pin in place, or a mark with Probe</dd>
+      <dt><kbd>Shift</kbd> drag pin</dt><dd>move the pin without moving the photo</dd>
+      <dt>Two fingers</dt><dd>pan and zoom</dd>
+      <dt>Right-drag, wheel</dt><dd>pan, zoom (or choose Pan)</dd>
+      <dt>Hold <kbd>B</kbd> / <kbd>F</kbd></dt><dd>original only / final only</dd>
+      <dt>Arrows</dt><dd>nudge selected pin 1 px (<kbd>Shift</kbd> 10)</dd>
+      <dt><kbd>L</kbd> <kbd>Del</kbd></dt><dd>lock, delete selected pin</dd>
+      <dt><kbd>0</kbd> <kbd>+</kbd> <kbd>−</kbd></dt><dd>fit, zoom</dd>
+      <dt><kbd>Ctrl</kbd> <kbd>Z</kbd></dt><dd>undo (<kbd>Shift</kbd> to redo)</dd>
+    </dl>
+  </section>
+</aside>
+
+<div id="bar">
+  <label>Opacity <input type="range" id="opacity2" min="0" max="100" value="50"></label>
+  <div class="group"><button data-hold="b">Hold: original</button><button data-hold="f">Hold: final</button></div>
+  <div class="group" id="nudges">
+    <button data-n="-1,0" aria-label="Nudge left">←</button><button data-n="1,0" aria-label="Nudge right">→</button><button data-n="0,-1" aria-label="Nudge up">↑</button><button data-n="0,1" aria-label="Nudge down">↓</button>
+  </div>
+  <button id="delSel">Delete pin</button><button id="markHere">Mark here</button>
+</div>
+
+<footer id="readout"></footer>
+<dialog id="saved"><div>On iPhone, press and hold the picture to save it to Photos, or <a id="savedLink">download the file</a>.</div><img id="savedImg" alt="Exported overlay"><button id="savedClose">Close</button></dialog>
+
+<script>
+'use strict';
+/* ===== Warp maths ==========================================================
+   p = point on the final photo (pre-scaled to the original's size)
+   q = matching point on the original
+   Every warp is held as its inverse, q -> p, because that is what the shader
+   needs per pixel:  x=(q-c)/s;  h=M*(x,1);  p=(h.xy + sum w_i U(|x-c_i|))/h.z
+============================================================================ */
+const Warp=(()=>{
+  const U=r2=>r2>1e-12?r2*Math.log(r2):0;
+  function solve(A,B){
+    const n=A.length,m=B[0].length,M=A.map((r,i)=>[...r,...B[i]]);
+    let big=0; for(const r of A)for(const v of r)big=Math.max(big,Math.abs(v));
+    for(let c=0;c<n;c++){
+      let p=c; for(let r=c+1;r<n;r++)if(Math.abs(M[r][c])>Math.abs(M[p][c]))p=r;
+      if(!(Math.abs(M[p][c])>1e-11*big))return null;
+      [M[c],M[p]]=[M[p],M[c]];
+      for(let r=c+1;r<n;r++){const f=M[r][c]/M[c][c]; if(f)for(let k=c;k<n+m;k++)M[r][k]-=f*M[c][k];}
+    }
+    const X=Array.from({length:n},()=>new Array(m).fill(0));
+    for(let j=0;j<m;j++)for(let r=n-1;r>=0;r--){let v=M[r][n+j];for(let k=r+1;k<n;k++)v-=M[r][k]*X[k][j];X[r][j]=v/M[r][r];}
+    return X;
+  }
+  const lsq=(R,Y)=>{ // least squares through the normal equations
+    const n=R[0].length,m=Y[0].length;
+    const A=Array.from({length:n},()=>new Array(n).fill(0)),B=Array.from({length:n},()=>new Array(m).fill(0));
+    R.forEach((r,k)=>{for(let i=0;i<n;i++){for(let j=0;j<n;j++)A[i][j]+=r[i]*r[j];for(let j=0;j<m;j++)B[i][j]+=r[i]*Y[k][j];}});
+    return solve(A,B);
+  };
+  const mul=(a,b)=>[0,1,2].map(i=>[0,1,2].map(j=>a[i][0]*b[0][j]+a[i][1]*b[1][j]+a[i][2]*b[2][j]));
+  const det=m=>m[0][0]*(m[1][1]*m[2][2]-m[1][2]*m[2][1])-m[0][1]*(m[1][0]*m[2][2]-m[1][2]*m[2][0])+m[0][2]*(m[1][0]*m[2][1]-m[1][1]*m[2][0]);
+  const inv3=m=>{const X=solve(m,[[1,0,0],[0,1,0],[0,0,1]]);return X;};
+  const norm=P=>{const n=P.length,c=[0,1].map(k=>P.reduce((a,p)=>a+p[k],0)/n);
+    const s=Math.sqrt(P.reduce((a,p)=>a+(p[0]-c[0])**2+(p[1]-c[1])**2,0)/n)||1;
+    return{c,s,x:P.map(p=>[(p[0]-c[0])/s,(p[1]-c[1])/s]),N:[[s,0,c[0]],[0,s,c[1]],[0,0,1]],Ni:[[1/s,0,-c[0]/s],[0,1/s,-c[1]/s],[0,0,1]]};};
+  const flatness=x=>{ // 0 = all on one line, 1 = evenly spread
+    let a=0,b=0,d=0; for(const[u,v]of x){a+=u*u;b+=u*v;d+=v*v;}
+    const t=(a+d)/2,e=Math.hypot((a-d)/2,b); return Math.sqrt(Math.max(0,t-e)/(t+e||1));
+  };
+  const apply=(H,p)=>{const w=H[2][0]*p[0]+H[2][1]*p[1]+H[2][2];
+    return w>1e-6?[(H[0][0]*p[0]+H[0][1]*p[1]+H[0][2])/w,(H[1][0]*p[0]+H[1][1]*p[1]+H[1][2])/w]:null;};
+
+  const linear={
+    translate(a,b){return[[1,0,b.c[0]-a.c[0]],[0,1,b.c[1]-a.c[1]],[0,0,1]];},
+    similarity(a,b,P,Q){
+      let den=0,A=0,B=0;
+      P.forEach((p,i)=>{const x=p[0]-a.c[0],y=p[1]-a.c[1],u=Q[i][0]-b.c[0],v=Q[i][1]-b.c[1];den+=x*x+y*y;A+=x*u+y*v;B+=x*v-y*u;});
+      if(den<1e-6)return null; A/=den;B/=den; if(Math.hypot(A,B)<1e-4)return null;
+      return[[A,-B,b.c[0]-A*a.c[0]+B*a.c[1]],[B,A,b.c[1]-B*a.c[0]-A*a.c[1]],[0,0,1]];
+    },
+    affine(a,b){
+      if(Math.min(flatness(a.x),flatness(b.x))<.03)return null;
+      const X=lsq(a.x.map(p=>[p[0],p[1],1]),b.x); if(!X)return null;
+      return mul(b.N,mul([[X[0][0],X[1][0],X[2][0]],[X[0][1],X[1][1],X[2][1]],[0,0,1]],a.Ni));
+    },
+    homography(a,b,P){
+      if(Math.min(flatness(a.x),flatness(b.x))<.03)return null;
+      const R=[],Y=[];
+      a.x.forEach(([x,y],i)=>{const[u,v]=b.x[i];R.push([x,y,1,0,0,0,-u*x,-u*y],[0,0,0,x,y,1,-v*x,-v*y]);Y.push([u],[v]);});
+      const h=lsq(R,Y); if(!h)return null; const g=h.map(r=>r[0]);
+      const Hn=[[g[0],g[1],g[2]],[g[3],g[4],g[5]],[g[6],g[7],1]];
+      if(a.x.some(p=>g[6]*p[0]+g[7]*p[1]+1<.02))return null; // horizon would cross the pins
+      return mul(b.N,mul(Hn,a.Ni));
+    }
+  };
+  function fromH(H,b,used){
+    const Hi=inv3(H); if(!Hi)return null;
+    let M=mul(Hi,b.N); const k=M[2][2]; if(Math.abs(k)<1e-12)return null;
+    M=M.map(r=>r.map(v=>v/k));
+    return{used,c:b.c,s:b.s,M,W:[],fwd:p=>apply(H,p),mirrored:det(H)<0};
+  }
+  function tps(a,b,P,lambda){
+    if(Math.min(flatness(a.x),flatness(b.x))<.03)return null;
+    const n=P.length,X=b.x,A=[],B=[];
+    for(let i=0;i<n;i++){
+      A.push([...X.map((c,j)=>i===j?lambda:U((X[i][0]-c[0])**2+(X[i][1]-c[1])**2)),X[i][0],X[i][1],1]); B.push([...P[i]]);
+    }
+    for(let k=0;k<3;k++){A.push([...X.map(c=>k<2?c[k]:1),0,0,0]);B.push([0,0]);}
+    const S=solve(A,B); if(!S)return null;
+    const M=[[S[n][0],S[n+1][0],S[n+2][0]],[S[n][1],S[n+1][1],S[n+2][1]],[0,0,1]];
+    const W=X.map((c,i)=>[c[0],c[1],S[i][0],S[i][1]]), Mi=inv3(M);
+    const f={used:'tps',c:b.c,s:b.s,M,W,mirrored:det(M)<0};
+    f.fwd=p=>{ // invert numerically with damped Newton steps
+      const starts=[]; if(Mi){const s=apply(Mi,p);if(s)starts.push(s);}
+      let best=0,bd=Infinity; P.forEach((q,i)=>{const d=(q[0]-p[0])**2+(q[1]-p[1])**2;if(d<bd){bd=d;best=i;}}); starts.push(X[best]);
+      for(const s of starts){
+        let x=[...s],v=val(f,x),e=Math.hypot(v[0]-p[0],v[1]-p[1]);
+        for(let it=0;it<40&&e>1e-5;it++){
+          const J=jac(f,x),D=J[0]*J[3]-J[1]*J[2]; if(Math.abs(D)<1e-12)break;
+          const rx=p[0]-v[0],ry=p[1]-v[1]; let dx=(J[3]*rx-J[1]*ry)/D,dy=(J[0]*ry-J[2]*rx)/D;
+          const l=Math.hypot(dx,dy); if(l>1){dx/=l;dy/=l;}
+          let ok=false;
+          for(let t=1;t>1e-3;t/=2){const y=[x[0]+t*dx,x[1]+t*dy],w=val(f,y),q=Math.hypot(w[0]-p[0],w[1]-p[1]);if(q<e){x=y;v=w;e=q;ok=true;break;}}
+          if(!ok)break;
+        }
+        if(e<1e-2)return[x[0]*f.s+f.c[0],x[1]*f.s+f.c[1]];
+      }
+      return null;
+    };
+    return f;
+  }
+  function val(f,x){ // x in normalised original coordinates
+    const m=f.M,w=m[2][0]*x[0]+m[2][1]*x[1]+m[2][2]; if(!(w>1e-6))return null;
+    let a=m[0][0]*x[0]+m[0][1]*x[1]+m[0][2],b=m[1][0]*x[0]+m[1][1]*x[1]+m[1][2];
+    for(const c of f.W){const k=U((x[0]-c[0])**2+(x[1]-c[1])**2);a+=c[2]*k;b+=c[3]*k;}
+    return[a/w,b/w];
+  }
+  function jac(f,x){
+    const m=f.M,J=[m[0][0],m[0][1],m[1][0],m[1][1]];
+    for(const c of f.W){const dx=x[0]-c[0],dy=x[1]-c[1],r2=dx*dx+dy*dy;if(r2<1e-12)continue;
+      const g=2*(Math.log(r2)+1);J[0]+=c[2]*g*dx;J[1]+=c[2]*g*dy;J[2]+=c[3]*g*dx;J[3]+=c[3]*g*dy;}
+    return J;
+  }
+  const inv=(f,q)=>val(f,[(q[0]-f.c[0])/f.s,(q[1]-f.c[1])/f.s]);
+  const need={translate:1,similarity:2,affine:3,homography:4,tps:4};
+  const identity=()=>({used:'none',wanted:'none',c:[0,0],s:1,M:[[1,0,0],[0,1,0],[0,0,1]],W:[],fwd:p=>[...p],mirrored:false});
+  function fit(P,Q,model,smooth){
+    const n=P.length; if(!n)return identity();
+    const byCount=n>=4?'tps':n===3?'affine':n===2?'similarity':'translate';
+    const wanted=model==='auto'||n<need[model]?byCount==='tps'&&model==='homography'?'homography':byCount:model;
+    const a=norm(P),b=norm(Q),lambda=smooth?10**(-3.5+.05*smooth):0;
+    const chain=[wanted,'affine','similarity','translate'];
+    for(let i=Math.max(0,chain.lastIndexOf(wanted));i<chain.length;i++){
+      const k=chain[i]; let f;
+      if(k==='tps')f=tps(a,b,P,lambda); else{const H=linear[k](a,b,P,Q);f=H&&fromH(H,b,k);}
+      if(f){f.wanted=wanted;return f;}
+    }
+    return identity();
+  }
+  function folds(f,Q){ // does the spline turn back on itself among the pins?
+    if(!f.W.length)return false;
+    const X=f.W; let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity,pos=0,neg=0;
+    for(const c of X){x0=Math.min(x0,c[0]);x1=Math.max(x1,c[0]);y0=Math.min(y0,c[1]);y1=Math.max(y1,c[1]);}
+    for(let i=0;i<=24;i++)for(let j=0;j<=24;j++){const J=jac(f,[x0+(x1-x0)*i/24,y0+(y1-y0)*j/24]);J[0]*J[3]-J[1]*J[2]>0?pos++:neg++;}
+    return pos>0&&neg>0;
+  }
+  return{fit,inv,folds,identity,need};
+})();
+
+/* ===== Geometry helpers ================================================== */
+function hull(P){
+  if(P.length<3)return P.slice();
+  const s=[...P].sort((a,b)=>a[0]-b[0]||a[1]-b[1]),cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);
+  const half=L=>{const h=[];for(const p of L){while(h.length>1&&cr(h[h.length-2],h[h.length-1],p)<=0)h.pop();h.push(p);}h.pop();return h;};
+  return[...half(s),...half(s.reverse())];
+}
+function hullDistance(H,p){ // 0 inside
+  if(!H.length)return Infinity;
+  let inside=H.length>2,d=Infinity;
+  H.forEach((a,i)=>{const b=H[(i+1)%H.length],ux=b[0]-a[0],uy=b[1]-a[1],vx=p[0]-a[0],vy=p[1]-a[1],L=ux*ux+uy*uy;
+    if(ux*vy-uy*vx<0)inside=false;
+    const t=L?Math.max(0,Math.min(1,(vx*ux+vy*uy)/L)):0;d=Math.min(d,Math.hypot(vx-t*ux,vy-t*uy));});
+  return inside?0:d;
+}
+
+/* ===== State ============================================================= */
+const $=id=>document.getElementById(id);
+const MAX_PINS=60, LIVE_MAX=4096;
+const LABEL={none:'no pins yet',translate:'move only',similarity:'move, rotate, scale',affine:'affine',homography:'homography',tps:'thin-plate spline'};
+const img={O:null,F:null};                     // {file,name,w,h,tex}
+let S={pins:[],marks:[],model:'auto',smooth:0}; // everything undo covers
+let undoStack=[],redoStack=[];
+let fit=Warp.identity(), stats={res:[],loo:[],typical:null,hull:[],diag:0};
+let tool='pin',viewMode='overlay',sel=null,pending=null,pendingImport=null;
+let hover=null,drag=null,holdKey=null,blinkOn=false,blinkPhase=false,blinkTimer=0;
+const viewA={x:0,y:0,z:1},viewB={x:0,y:0,z:1};
+let W=0,H=0,dpr=1,dirty=false;
+const num=id=>+$(id).value;
+const ready=()=>img.O&&img.F;
+const clone=o=>JSON.parse(JSON.stringify(o));
+const base=()=>{const{O,F}=img,s=Math.min(O.w/F.w,O.h/F.h);return{s,x:(O.w-F.w*s)/2,y:(O.h-F.h*s)/2};};
+const toP=f=>{const b=base();return[f[0]*b.s+b.x,f[1]*b.s+b.y];};
+const fromP=p=>{const b=base();return[(p[0]-b.x)/b.s,(p[1]-b.y)/b.s];};
+const inside=(p,i)=>p&&p[0]>=0&&p[1]>=0&&p[0]<=i.w&&p[1]<=i.h;
+const placed=()=>S.pins.filter(p=>p.id!==pending);
+const f2o=f=>fit.fwd(toP(f)), o2f=o=>{const p=Warp.inv(fit,o);return p&&fromP(p);};
+
+function refit(){
+  if(!ready())return;
+  const A=placed(),P=A.map(p=>toP(p.f)),Q=A.map(p=>p.o);
+  fit=Warp.fit(P,Q,S.model,S.smooth);
+  fit.folded=Warp.folds(fit,Q);
+  const d=(a,b)=>a?Math.hypot(a[0]-b[0],a[1]-b[1]):null;
+  const res=new Map(),loo=new Map();
+  A.forEach((p,i)=>{
+    res.set(p.id,d(fit.fwd(P[i]),p.o));
+    if(A.length>1){const g=Warp.fit(P.filter((_,k)=>k!==i),Q.filter((_,k)=>k!==i),S.model,S.smooth);loo.set(p.id,d(g.fwd(P[i]),p.o));}
+  });
+  const v=[...loo.values()].filter(x=>x!=null).sort((a,b)=>a-b);
+  const h=hull(Q); let diag=0; for(const a of h)for(const b of h)diag=Math.max(diag,Math.hypot(a[0]-b[0],a[1]-b[1]));
+  stats={res,loo,typical:A.length>3&&v.length?v[v.length>>1]:null,hull:h,diag};
+  draw();
+}
+function commit(){refit();renderPanel();save();}
+function snapshot(){undoStack.push(JSON.stringify(S));if(undoStack.length>200)undoStack.shift();redoStack=[];}
+function timeTravel(from,to){
+  if(!from.length||drag)return; to.push(JSON.stringify(S)); S=JSON.parse(from.pop()); pending=null;
+  if(!S.pins.some(p=>p.id===sel))sel=null; commit();
+}
+function cancelPending(){if(pending==null)return;S.pins=S.pins.filter(p=>p.id!==pending);pending=null;sel=null;undoStack.pop();commit();}
+let toastT;function toast(m,ms=4500){$('toast').textContent=m;$('toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').hidden=true,ms);}
+const nextId=L=>L.reduce((m,p)=>Math.max(m,p.id),0)+1;
+const fmt=p=>p?`${p[0].toFixed(1)}, ${p[1].toFixed(1)}`:'–';
+
+/* ===== WebGL ============================================================= */
+const glc=$('gl'),over=$('over'),ctx=over.getContext('2d');
+const gl=glc.getContext('webgl2',{alpha:false,antialias:false});
+let prog,loc={};
+const VS=`#version 300 es
+void main(){gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);}`;
+const FS=`#version 300 es
+precision highp float;precision highp int;
+uniform sampler2D uO,uF;uniform vec4 uV;uniform vec2 uOs,uC;uniform float uS;uniform mat3 uM;uniform int uN;uniform vec4 uW[${MAX_PINS}];
+uniform float uBase,uA,uB,uK;uniform int uDiff;out vec4 o;
+float in01(vec2 u){return step(0.,u.x)*step(0.,u.y)*step(u.x,1.)*step(u.y,1.);}
+void main(){
+  vec2 P=gl_FragCoord.xy*uV.xy+uV.zw;
+  vec2 a=P/uOs; vec4 co=texture(uO,a);
+  vec2 x=(P-uC)/uS; vec3 h=uM*vec3(x,1.);
+  for(int i=0;i<uN;i++){vec2 d=x-uW[i].xy;float r=dot(d,d);if(r>1e-12)h.xy+=uW[i].zw*(r*log(r));}
+  vec2 u=h.xy/h.z; vec4 cf=texture(uF,u);
+  vec3 c=vec3(.19); float ao=co.a*in01(a)*uBase; c=mix(c,co.rgb/max(co.a,1e-4),ao);
+  float af=cf.a*in01(u)*(h.z>1e-6?1.:0.);
+  vec3 f=clamp((cf.rgb/max(cf.a,1e-4)-.5)*uK+.5+uB,0.,1.);
+  if(uDiff==1)c=ao*af>0.?abs(c-f):c*.35; else c=mix(c,f,af*uA);
+  o=vec4(c,1.);
+}`;
+function initGL(){
+  if(!gl){toast('This browser has no WebGL 2, which the app needs. Try current Chrome, Edge, Firefox or Safari.',1e9);return;}
+  const sh=(t,s)=>{const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(x));return x;};
+  prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(prog);
+  if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));
+  for(const n of['uO','uF','uV','uOs','uC','uS','uM','uN','uW','uBase','uA','uB','uK','uDiff'])loc[n]=gl.getUniformLocation(prog,n);
+  gl.bindVertexArray(gl.createVertexArray());
+}
+glc.addEventListener('webglcontextlost',()=>toast('The graphics context was lost. Reload the page and pick the photos again. Your pins are saved.',1e9));
+
+const TOUCH=matchMedia('(pointer:coarse)').matches;
+async function decode(file,max){ // honours the EXIF orientation
+  const url=URL.createObjectURL(file);
+  try{
+    const im=new Image();im.src=url;await im.decode();
+    const w=im.naturalWidth,h=im.naturalHeight,k=Math.min(1,max/Math.max(w,h));
+    if(k===1)try{const b=await createImageBitmap(file,{imageOrientation:'from-image'});if(b.width===w&&b.height===h)return{b,w,h};b.close();}catch{/* older WebKit: use a canvas */}
+    const c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);
+    const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(im,0,0,c.width,c.height);
+    return{b:Object.assign(c,{close(){c.width=c.height=0;}}),w,h};
+  }finally{URL.revokeObjectURL(url);}
+}
+function makeTexture(b){
+  const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,b);gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  return t;
+}
+/* One pass over the current viewport. V maps gl_FragCoord to original pixels. */
+function paint(V,f,layer,texO=img.O.tex,texF=img.F.tex){
+  const b=base(),F=img.F,kx=1/(b.s*F.w),ky=1/(b.s*F.h),m=f.M;
+  const r0=m[0].map((v,i)=>(v-b.x*m[2][i])*kx),r1=m[1].map((v,i)=>(v-b.y*m[2][i])*ky);
+  gl.useProgram(prog);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texO);gl.uniform1i(loc.uO,0);
+  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,texF);gl.uniform1i(loc.uF,1);gl.activeTexture(gl.TEXTURE0);
+  gl.uniform4fv(loc.uV,V);gl.uniform2f(loc.uOs,img.O.w,img.O.h);gl.uniform2fv(loc.uC,f.c);gl.uniform1f(loc.uS,f.s);
+  gl.uniformMatrix3fv(loc.uM,false,[r0[0],r1[0],m[2][0],r0[1],r1[1],m[2][1],r0[2],r1[2],m[2][2]]);
+  gl.uniform1i(loc.uN,f.W.length); if(f.W.length)gl.uniform4fv(loc.uW,f.W.flatMap(w=>[w[0],w[1],w[2]*kx,w[3]*ky]));
+  gl.uniform1f(loc.uBase,layer.base);gl.uniform1f(loc.uA,layer.alpha);gl.uniform1i(loc.uDiff,layer.diff?1:0);
+  const c=num('contrast')/100;gl.uniform1f(loc.uB,num('bright')/200);gl.uniform1f(loc.uK,c>=0?1+c*3:1+c*.9);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+}
+const ONLY_O={base:1,alpha:0},ONLY_F={base:0,alpha:1},RAW=Warp.identity();
+function paintRect(r,v,f,layer){ // r in CSS px, v = centre and zoom
+  const x=Math.round(r.x*dpr),y=Math.round((H-r.y-r.h)*dpr),w=Math.round(r.w*dpr),h=Math.round(r.h*dpr),k=1/(v.z*dpr);
+  gl.viewport(x,y,w,h);gl.scissor(x,y,w,h);
+  paint([k,-k,v.x-(x+w/2)*k,v.y+(y+h/2)*k],f,layer);
+}
+
+/* ===== View ============================================================== */
+function panes(){
+  if(viewMode==='overlay')return[{x:0,y:0,w:W,h:H,kind:'over',v:viewA}];
+  const raw=$('raw').checked,k=raw?'raw':'warp',v=raw?viewB:viewA;
+  return W>=H?[{x:0,y:0,w:W/2-1,h:H,kind:'orig',v:viewA},{x:W/2+1,y:0,w:W/2-1,h:H,kind:k,v}]
+             :[{x:0,y:0,w:W,h:H/2-1,kind:'orig',v:viewA},{x:0,y:H/2+1,w:W,h:H/2-1,kind:k,v}];
+}
+const toSpace=(r,x,y)=>[(x-r.x-r.w/2)/r.v.z+r.v.x,(y-r.y-r.h/2)/r.v.z+r.v.y];
+const toScreen=(r,p)=>[(p[0]-r.v.x)*r.v.z+r.x+r.w/2,(p[1]-r.v.y)*r.v.z+r.y+r.h/2];
+const paneAt=(x,y)=>panes().find(r=>x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h);
+function fitView(){if(!img.O)return;const r=panes()[0];for(const v of[viewA,viewB]){v.x=img.O.w/2;v.y=img.O.h/2;v.z=Math.min(r.w/img.O.w,r.h/img.O.h)*.96||1;}draw();}
+function zoomAt(r,x,y,k){const a=toSpace(r,x,y);r.v.z=Math.max(.01,Math.min(60,r.v.z*k));const b=toSpace(r,x,y);r.v.x+=a[0]-b[0];r.v.y+=a[1]-b[1];draw();}
+function zoomAll(k){const s=new Set();for(const r of panes())if(!s.has(r.v)){s.add(r.v);zoomAt(r,r.x+r.w/2,r.y+r.h/2,k);}}
+function resize(){const b=$('stage').getBoundingClientRect(),first=!W;W=b.width;H=b.height;dpr=window.devicePixelRatio||1;
+  for(const c of[glc,over]){c.width=Math.max(1,Math.round(W*dpr));c.height=Math.max(1,Math.round(H*dpr));}if(first)fitView();render();}
+function draw(){if(!dirty){dirty=true;requestAnimationFrame(render);}}
+
+/* Where the pointer is on both photos. */
+function probe(){
+  if(!hover||!ready())return null;
+  const r=paneAt(hover.x,hover.y);if(!r)return null;
+  const q=toSpace(r,hover.x,hover.y);
+  return r.kind==='raw'?{r,f:fromP(q),o:fit.fwd(q)}:{r,o:q,f:o2f(q)};
+}
+function trust(o){
+  const n=placed().length;
+  if(!n)return{c:'warn',t:'No pins yet, so the two photos are not aligned.'};
+  if(!o)return{c:'bad',t:'The warp has no match for this spot.'};
+  const d=hullDistance(stats.hull,o),far=.25*Math.max(stats.diag,.1*Math.hypot(img.O.w,img.O.h));
+  if(d>far)return{c:'bad',t:`Unreliable: ${d.toFixed(0)} px outside the pinned area.`};
+  if(n<3)return{c:'warn',t:'Rough only: use at least 3 pins.'};
+  if(d>0)return{c:'warn',t:`Less certain: ${d.toFixed(0)} px outside the pinned area.`};
+  return{c:'',t:stats.typical!=null?`Inside the pinned area. Typical check error ${stats.typical.toFixed(1)} px.`:'Inside the pinned area.'};
+}
+function render(){
+  dirty=false; if(!W)return;
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+  const ro=$('readout');
+  if(!ready()||!gl){ro.innerHTML='<span>Load both photos to start.</span>';return;}
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.enable(gl.SCISSOR_TEST);
+  const force=holdKey==='b'||(blinkOn&&!blinkPhase)?ONLY_O:holdKey==='f'||blinkOn?{base:1,alpha:1}:null;
+  const pr=probe(),R=panes();
+  gl.scissor(0,0,glc.width,glc.height);gl.clearColor(.07,.07,.07,1);gl.clear(gl.COLOR_BUFFER_BIT);
+  for(const r of R){
+    const layer=r.kind==='over'?force||{base:1,alpha:num('opacity')/100,diff:$('diff').ariaPressed==='true'}:r.kind==='orig'?ONLY_O:ONLY_F;
+    paintRect(r,r.v,r.kind==='raw'?RAW:fit,layer);
+    ctx.save();ctx.beginPath();ctx.rect(r.x,r.y,r.w,r.h);ctx.clip();
+    drawHull(r);
+    for(const m of S.marks){const p=r.kind==='raw'?toP(m.f):f2o(m.f);if(p)drawMark(ctx,toScreen(r,p),m.id,1);}
+    for(const p of S.pins)drawPin(r,p);
+    if(pr){const p=r.kind==='raw'?pr.f&&toP(pr.f):pr.o;if(p)crosshair(toScreen(r,p),r);}
+    if(r.kind!=='over')label(r.kind==='orig'?'Original':r.kind==='raw'?'Final, unwarped':'Final, warped',r.x+10,r.y+10);
+    ctx.restore();
+  }
+  if(pr&&$('loupe').checked)drawLoupe(pr);
+  if(pr){const t=trust(pr.o);
+    const out=(p,i)=>p&&!inside(p,i)?' <span>(outside photo)</span>':'';
+    ro.innerHTML=`<span>Original <b style="color:var(--text)">${fmt(pr.o)}</b>${out(pr.o,img.O)}</span><span>Final <b style="color:var(--text)">${fmt(pr.f)}</b>${out(pr.f,img.F)}</span><span class="${t.c}">${t.t}</span>`;
+  }else ro.innerHTML=`<span>${tool==='pin'?viewMode==='side'?'Tap a landmark on the final photo, then its match on the original.':'Press any point on the final photo and drag it to its match.':tool==='probe'?'Point at a spot to read its position on both photos.':'Drag to move the view.'}</span>`;
+}
+function stroke2(path,color,w=1.5){ctx.beginPath();path();ctx.strokeStyle='#000b';ctx.lineWidth=w+2.5;ctx.stroke();ctx.strokeStyle=color;ctx.lineWidth=w;ctx.stroke();}
+function label(t,x,y){ctx.font='13px system-ui,sans-serif';ctx.textBaseline='middle';const w=ctx.measureText(t).width;ctx.fillStyle='#000a';ctx.fillRect(x,y,w+12,22);ctx.fillStyle='#fff';ctx.fillText(t,x+6,y+11.5);}
+function drawHull(r){
+  const h=stats.hull;if(h.length<3||r.kind==='raw')return;
+  ctx.beginPath();h.forEach((p,i)=>{const s=toScreen(r,p);i?ctx.lineTo(...s):ctx.moveTo(...s);});ctx.closePath();
+  ctx.setLineDash([5,5]);ctx.strokeStyle='#4fd8e6a0';ctx.lineWidth=1;ctx.stroke();ctx.setLineDash([]);
+}
+const pinSpot=(r,p)=>r.kind==='raw'?toP(p.f):p.id===pending?null:p.o;
+function drawPin(r,p){
+  const at=pinSpot(r,p);if(!at)return;
+  const[x,y]=toScreen(r,at),col=p.id===pending?'#ffc24d':p.id===sel?'#fff':'#4fd8e6';
+  if(r.kind!=='raw'){ // line from where the landmark actually landed to its target
+    const l=f2o(p.f);if(l){const[a,b]=toScreen(r,l);if(Math.hypot(a-x,b-y)>2){stroke2(()=>{ctx.moveTo(a,b);ctx.lineTo(x,y);},'#ffc24d',1);ctx.beginPath();ctx.arc(a,b,3,0,7);ctx.fillStyle='#ffc24d';ctx.fill();}}
+  }
+  if(p.locked)ctx.setLineDash([4,3]);
+  stroke2(()=>ctx.arc(x,y,9,0,7),col,p.id===sel?2.2:1.6);ctx.setLineDash([]);
+  stroke2(()=>{for(const[u,v]of[[1,0],[-1,0],[0,1],[0,-1]]){ctx.moveTo(x+u*5,y+v*5);ctx.lineTo(x+u*13,y+v*13);}},col,1);
+  text(ctx,p.id+(p.locked?' locked':''),x+13,y-11,col,13);
+}
+function text(c,t,x,y,col,size){c.font=`600 ${size}px system-ui,sans-serif`;c.textBaseline='middle';c.lineJoin='round';c.strokeStyle='#000c';c.lineWidth=size/4;c.strokeText(t,x,y);c.fillStyle=col;c.fillText(t,x,y);}
+const markName=i=>{let s='';for(;i>0;i=Math.floor((i-1)/26))s=String.fromCharCode(65+(i-1)%26)+s;return s;};
+function drawMark(c,[x,y],id,k){
+  for(const[col,w]of[['#000b',4],['#ff9be0',1.8]]){c.beginPath();c.moveTo(x-6*k,y-6*k);c.lineTo(x+6*k,y+6*k);c.moveTo(x+6*k,y-6*k);c.lineTo(x-6*k,y+6*k);c.strokeStyle=col;c.lineWidth=w*k;c.stroke();}
+  text(c,markName(id),x+10*k,y-10*k,'#ff9be0',13*k);
+}
+function crosshair([x,y],r){
+  const g=14;ctx.beginPath();ctx.moveTo(r.x,y);ctx.lineTo(x-g,y);ctx.moveTo(x+g,y);ctx.lineTo(r.x+r.w,y);ctx.moveTo(x,r.y);ctx.lineTo(x,y-g);ctx.moveTo(x,y+g);ctx.lineTo(x,r.y+r.h);
+  ctx.strokeStyle='#0006';ctx.lineWidth=2.5;ctx.stroke();ctx.strokeStyle='#ffffffd0';ctx.lineWidth=1;ctx.stroke();
+}
+function drawLoupe(pr){
+  const s=Math.min(170,W*.36),w=2*s+6; let x=12,y=H-s-12;
+  if(W<600){if(hover.y>H/2)y=12;}else if(hover.x<w+50&&hover.y>H-s-60){x=W-w-12;y=12;}
+  const z=pr.r.v.z*num('loupeZ');
+  // While a pin is being placed, centre on the pin itself so both halves show the landmark.
+  const dp=drag?.pin,wait=pending!=null&&pr.r.kind==='orig'?S.pins.find(p=>p.id===pending):null;
+  const o=dp?dp.o:pr.o,fp=wait?toP(wait.f):pr.f&&toP(pr.f);
+  const cells=[[x,'Original',o,fit,ONLY_O]];
+  if(wait)cells.push([x+s+6,`Pin ${wait.id}`,fp,RAW,ONLY_F]);
+  else if(dp&&drag.pane==='raw')cells.push([x+s+6,'Final',toP(dp.f),RAW,ONLY_F]);
+  else cells.push([x+s+6,'Final',o,fit,ONLY_F]);
+  ctx.clearRect(x-2,y-2,w+4,s+4);ctx.fillStyle='#111';ctx.fillRect(x-2,y-2,w+4,s+4);
+  for(const[cx,name,c,f,layer]of cells){
+    if(!c)continue;
+    ctx.clearRect(cx,y,s,s);paintRect({x:cx,y,w:s,h:s},{x:c[0],y:c[1],z},f,layer);
+    const mx=cx+s/2,my=y+s/2;stroke2(()=>{for(const[u,v]of[[1,0],[-1,0],[0,1],[0,-1]]){ctx.moveTo(mx+u*6,my+v*6);ctx.lineTo(mx+u*26,my+v*26);}},'#4fd8e6',1);
+    label(name,cx+4,y+4);
+  }
+}
+
+/* ===== Pointer input ===================================================== */
+const touches=new Map();let pinch=null;
+const pos=e=>{const b=over.getBoundingClientRect();return{x:e.clientX-b.left,y:e.clientY-b.top};};
+function hitPin(r,x,y,touch){
+  let best=null,bd=touch?26:15;
+  for(const p of S.pins){const at=pinSpot(r,p);if(!at)continue;const s=toScreen(r,at),d=Math.hypot(s[0]-x,s[1]-y);if(d<bd){bd=d;best=p;}}
+  return best;
+}
+over.addEventListener('pointerdown',e=>{
+  if(!ready())return; const m=pos(e);hover=m;over.setPointerCapture(e.pointerId);if(e.pointerType!=='touch')over.focus({preventScroll:true});
+  touches.set(e.pointerId,m);
+  if(touches.size===2){if(drag?.pin&&drag.moved){if((performance.now()-drag.t<400||drag.far<40)&&drag.pin.id!==pending){S=JSON.parse(undoStack.pop());if(!S.pins.some(p=>p.id===sel))sel=null;}commit();}drag=null;const[a,b]=[...touches.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y),x:(a.x+b.x)/2,y:(a.y+b.y)/2};return;}
+  if(touches.size>2)return;
+  const r=paneAt(m.x,m.y);if(!r)return;
+  const placing=pending!=null&&r.kind==='orig';
+  const hit=e.button===0&&tool==='pin'&&!placing?hitPin(r,m.x,m.y,e.pointerType==='touch'):null;
+  drag={t:performance.now(),x0:m.x,y0:m.y,create:e.button===0&&tool==='pin'&&r.kind==='over',scrub:tool==='probe'&&e.pointerType==='touch',v:r.v,vx:r.v.x,vy:r.v.y,button:e.button,pane:r.kind,r,moved:false};
+  if(hit){
+    sel=hit.id;renderPanel();drag.hit=true;
+    if(hit.locked)drag.refused=true;
+    else{const at=toScreen(r,pinSpot(r,hit));Object.assign(drag,{pin:hit,dx:at[0]-m.x,dy:at[1]-m.y,frozen:fit,reseat:e.shiftKey||r.kind==='warp'});}
+  }
+  draw();
+});
+over.addEventListener('pointermove',e=>{
+  const m=pos(e);hover=m; if(touches.has(e.pointerId))touches.set(e.pointerId,m);
+  if(pinch&&touches.size===2){
+    const[a,b]=[...touches.values()],d=Math.hypot(a.x-b.x,a.y-b.y),c={x:(a.x+b.x)/2,y:(a.y+b.y)/2},r=paneAt(pinch.x,pinch.y);
+    if(r){r.v.x-=(c.x-pinch.x)/r.v.z;r.v.y-=(c.y-pinch.y)/r.v.z;zoomAt(r,c.x,c.y,d/(pinch.d||1));}
+    pinch={d,...c};return;
+  }
+  if(drag&&!pinch){
+    if(!drag.moved&&Math.hypot(m.x-drag.x0,m.y-drag.y0)>(e.pointerType==='touch'?8:3)){
+      drag.moved=true; if(drag.pin&&drag.pin.id!==pending)snapshot();
+      if(drag.create&&!drag.hit)startPull(drag);
+      if(drag.refused)toast('That pin is locked. Unlock it to move it.');
+    }
+    if(drag.moved){
+      drag.far=Math.max(drag.far||0,Math.hypot(m.x-drag.x0,m.y-drag.y0));
+      if(drag.pin)movePin(drag,m);
+      else if(!drag.hit&&!drag.scrub){drag.v.x=drag.vx-(m.x-drag.x0)/drag.v.z;drag.v.y=drag.vy-(m.y-drag.y0)/drag.v.z;}
+    }
+  }
+  draw();
+});
+const clampTo=(p,i)=>[Math.max(0,Math.min(i.w,p[0])),Math.max(0,Math.min(i.h,p[1]))];
+function startPull(d){ // pin the pressed point of the final photo, then drag it
+  const q=toSpace(d.r,d.x0,d.y0),f=o2f(q);
+  if(!inside(f,img.F))return; // off the photo: pan instead
+  if(S.pins.length>=MAX_PINS){d.hit=true;return toast(`The limit is ${MAX_PINS} pins.`);}
+  snapshot();const p={id:nextId(S.pins),f,o:q,locked:false};S.pins.push(p);sel=p.id;
+  Object.assign(d,{pin:p,hit:true,dx:0,dy:0,frozen:fit,reseat:false});
+}
+function movePin(d,m){
+  const q=toSpace(d.r,m.x+d.dx,m.y+d.dy),p=d.pin;
+  if(d.pane==='raw')p.f=clampTo(fromP(q),img.F);
+  else if(d.reseat){const s=Warp.inv(d.frozen,q),f=s&&fromP(s);if(!inside(f,img.F))return;p.f=f;p.o=q;}
+  else p.o=q;
+  refit();renderPanel();
+}
+function endPointer(e){
+  touches.delete(e.pointerId);
+  if(pinch){if(!touches.size){pinch=null;if(e.pointerType==='touch')hover=null;draw();}drag=null;return;}
+  const d=drag;drag=null;if(!d)return;
+  if(d.moved){if(d.pin)commit();}
+  else if(e.type==='pointerup'&&d.button===0&&!d.hit&&!d.scrub&&tool!=='pan')click(d.r,pos(e));
+  if(e.pointerType==='touch'&&tool!=='probe')hover=null;
+  draw();
+}
+over.addEventListener('pointerup',endPointer);over.addEventListener('pointercancel',endPointer);
+over.addEventListener('pointerleave',e=>{if(!drag&&!(e.pointerType==='touch'&&tool==='probe')){hover=null;draw();}});
+over.addEventListener('contextmenu',e=>e.preventDefault());
+over.addEventListener('wheel',e=>{e.preventDefault();if(!ready())return;const m=pos(e),r=paneAt(m.x,m.y);if(r)zoomAt(r,m.x,m.y,Math.exp(-e.deltaY*(e.deltaMode?16:1)*(e.ctrlKey?.01:.0015)));},{passive:false});
+
+function click(r,m){
+  const q=toSpace(r,m.x,m.y),f=r.kind==='raw'?fromP(q):o2f(q);
+  if(tool==='probe'){
+    if(!inside(f,img.F))return toast('That spot is outside the final photo.');
+    snapshot();S.marks.push({id:nextId(S.marks),f});return commit();
+  }
+  if(r.kind==='orig'){
+    if(pending==null)return toast('Click the landmark on the final photo first, then its match here.');
+    const p=S.pins.find(p=>p.id===pending);p.o=q;pending=null;return commit();
+  }
+  if(!inside(f,img.F))return toast('That spot is outside the final photo.');
+  if(pending!=null){S.pins.find(p=>p.id===pending).f=f;return commit();}
+  if(S.pins.length>=MAX_PINS)return toast(`The limit is ${MAX_PINS} pins.`);
+  snapshot();
+  const p={id:nextId(S.pins),f,o:r.kind==='raw'?f2o(f)||toP(f):q,locked:false};S.pins.push(p);sel=p.id;
+  if(r.kind!=='over'){pending=p.id;toast(`Now click the same landmark on the original for pin ${p.id}. Esc cancels.`);}
+  commit();
+}
+
+/* ===== Panel ============================================================= */
+function deletePin(id){const p=S.pins.find(p=>p.id===id);if(!p)return;if(p.locked)return toast('That pin is locked. Unlock it to delete it.');
+  if(id===pending)return cancelPending();snapshot();S.pins=S.pins.filter(q=>q!==p);if(sel===id)sel=null;commit();}
+function toggleLock(id){const p=S.pins.find(p=>p.id===id);if(!p||id===pending)return;snapshot();p.locked=!p.locked;commit();}
+function focusOn(f){const o=f2o(f);if(o){viewA.x=o[0];viewA.y=o[1];}const p=toP(f);viewB.x=p[0];viewB.y=p[1];draw();}
+function renderPanel(){
+  const key=document.activeElement?.dataset?.k,px=v=>v==null?'–':v.toFixed(1);
+  $('pinList').innerHTML=S.pins.length?`<table><thead><tr><th>Pin</th><th title="Distance from the landmark to its target after the fit">Fit px</th><th title="How far off this pin would be if it were left out of the fit">Check px</th><th></th></tr></thead><tbody>${
+    S.pins.map(p=>`<tr class="${p.id===sel?'sel':''}"><td><button data-k="go${p.id}" data-go="${p.id}" aria-label="Show pin ${p.id}">${p.id}</button></td>${p.id===pending?'<td colspan="2" class="warn">awaiting match</td>':`<td>${px(stats.res.get?.(p.id))}</td><td>${px(stats.loo.get?.(p.id))}</td>`}<td><button data-k="lk${p.id}" data-lock="${p.id}" aria-pressed="${p.locked}" aria-label="Lock pin ${p.id}">Lock</button> <button data-k="rm${p.id}" data-del="${p.id}" aria-label="Delete pin ${p.id}">Delete</button></td></tr>`).join('')
+    }</tbody></table><p class="note">Fit is the error left at the pin. Check is the error when that pin is left out, so a high value points to a misplaced pin.</p>`
+    :'<p class="note">Press any point on the overlaid final photo and drag it to its match on the original.</p>';
+  $('markList').innerHTML=S.marks.length?`<table><thead><tr><th>Mark</th><th>On original</th><th></th></tr></thead><tbody>${
+    S.marks.map(m=>{const o=ready()?f2o(m.f):null,t=ready()?trust(o):{c:''};return`<tr><td><button data-k="mg${m.id}" data-mgo="${m.id}" aria-label="Show mark ${markName(m.id)}">${markName(m.id)}</button></td><td class="${t.c}" title="${t.t||''}">${fmt(o)}</td><td><button data-k="md${m.id}" data-mdel="${m.id}" aria-label="Delete mark ${markName(m.id)}">Delete</button></td></tr>`;}).join('')
+    }</tbody></table>`:'<p class="note">Choose Probe, then click a spot (or tap it and press Mark here) to keep its position. Marks follow the warp as you refine it.</p>';
+  const n=placed().length,w=[];
+  if(n){w.push(`Using ${LABEL[fit.used]}.`);
+    if(S.model!=='auto'&&n<Warp.need[S.model])w.push(`${LABEL[S.model][0].toUpperCase()+LABEL[S.model].slice(1)} starts at ${Warp.need[S.model]} pins.`);
+    if(fit.used!==fit.wanted)w.push('<span class="warn">The pins are nearly in a straight line, or two share a spot, so a simpler warp is in use. Add a pin off to the side or separate them.</span>');
+    if(fit.folded)w.push('<span class="bad">The warp folds over itself. Check for a misplaced pin or raise smoothness.</span>');
+    if(fit.mirrored)w.push('<span class="bad">The warp mirrors the photo. Two pins may be swapped.</span>');}
+  $('warpInfo').innerHTML=w.join(' ')||'Add pins to warp the final photo.';
+  $('model').value=S.model;$('smooth').value=S.smooth;$('smoothV').value=S.smooth?S.smooth:'0, exact';
+  $('smoothRow').hidden=!(S.model==='tps'||S.model==='auto');
+  $('undo').disabled=!undoStack.length;$('redo').disabled=!redoStack.length;
+  $('clearPins').disabled=!S.pins.length;for(const b of['savePng','saveJson'])$(b).disabled=!ready();
+  $('rawRow').hidden=viewMode!=='side';
+  $('delSel').hidden=tool!=='pin';$('delSel').disabled=sel==null;$('markHere').hidden=tool!=='probe';$('nudges').hidden=tool==='pan';
+  if(key)document.querySelector(`[data-k="${key}"]`)?.focus({preventScroll:true});
+}
+document.querySelector('aside').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.go){sel=+d.go;focusOn(S.pins.find(p=>p.id===sel).f);renderPanel();}
+  else if(d.lock)toggleLock(+d.lock);else if(d.del)deletePin(+d.del);
+  else if(d.mgo)focusOn(S.marks.find(m=>m.id===+d.mgo).f);
+  else if(d.mdel){snapshot();S.marks=S.marks.filter(m=>m.id!==+d.mdel);commit();}
+});
+function setTool(t){cancelPending();tool=t;hover=null;renderPanel();document.querySelectorAll('[data-tool]').forEach(b=>b.ariaPressed=String(b.dataset.tool===t));draw();}
+function setView(v){cancelPending();viewMode=v;document.querySelectorAll('[data-view]').forEach(b=>b.ariaPressed=String(b.dataset.view===v));fitView();renderPanel();save();}
+document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>setView(b.dataset.view));
+$('undo').onclick=()=>timeTravel(undoStack,redoStack);$('redo').onclick=()=>timeTravel(redoStack,undoStack);
+$('fit').onclick=fitView;$('zin').onclick=()=>zoomAll(1.4);$('zout').onclick=()=>zoomAll(1/1.4);
+$('clearPins').onclick=()=>{if(pending!=null)cancelPending();if(!S.pins.length)return;snapshot();S.pins=[];sel=null;commit();toast('Pins cleared. Undo brings them back.');};
+$('model').onchange=()=>{snapshot();S.model=$('model').value;commit();};
+let smoothing=false;
+$('smooth').oninput=()=>{if(!smoothing){snapshot();smoothing=true;}S.smooth=num('smooth');refit();renderPanel();};
+$('smooth').onchange=()=>{smoothing=false;commit();};
+const SLIDERS={opacity:'%',bright:'',contrast:'',loupeZ:'×',expOp:'%'};
+function showSliders(){$('opacity2').value=$('opacity').value;for(const k in SLIDERS)$(k+'V').value=$(k).value+SLIDERS[k];}
+for(const k in SLIDERS)$(k).oninput=()=>{showSliders();draw();save();};
+$('opacity2').oninput=()=>{$('opacity').value=$('opacity2').value;showSliders();draw();save();};
+$('panelBtn').onclick=()=>{const o=document.body.classList.toggle('panel');$('panelBtn').ariaExpanded=String(o);$('panelBtn').textContent=o?'Less':'More';};
+document.querySelectorAll('[data-hold]').forEach(b=>{b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);holdKey=b.dataset.hold;draw();};b.onpointerup=b.onpointercancel=()=>{holdKey=null;draw();};b.oncontextmenu=e=>e.preventDefault();});
+let nudgeT;
+document.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{
+  if(!ready())return;const[x,y]=b.dataset.n.split(',').map(Number);
+  if(tool==='probe'){if(!hover)return toast('Tap a spot first.');hover={x:hover.x+x,y:hover.y+y};return draw();}
+  const p=S.pins.find(p=>p.id===sel);if(!p||p.id===pending)return toast('Tap a pin first.');if(p.locked)return toast('That pin is locked. Unlock it to move it.');
+  // one screen pixel, so zooming in gives finer steps
+  snapshot();p.o=[p.o[0]+x/viewA.z,p.o[1]+y/viewA.z];commit();
+  const s=toScreen(panes()[0],p.o);hover={x:s[0],y:s[1]};draw();clearTimeout(nudgeT);nudgeT=setTimeout(()=>{if(!drag&&tool==='pin'){hover=null;draw();}},2500);
+});
+$('delSel').onclick=()=>{if(sel!=null)deletePin(sel);};
+$('markHere').onclick=()=>{const q=probe();if(!q)return toast('Tap a spot first.');if(!inside(q.f,img.F))return toast('That spot is outside the final photo.');snapshot();S.marks.push({id:nextId(S.marks),f:q.f});commit();};
+$('savedClose').onclick=()=>$('saved').close();
+for(const t of['gesturestart','gesturechange'])document.addEventListener(t,e=>e.preventDefault()); // iOS page zoom
+$('loupe').onchange=()=>{draw();save();};$('raw').onchange=()=>{cancelPending();draw();save();};
+$('resetAdj').onclick=()=>{$('opacity').value=50;$('bright').value=$('contrast').value=0;showSliders();draw();save();};
+$('diff').onclick=()=>{$('diff').ariaPressed=String($('diff').ariaPressed!=='true');draw();};
+$('blink').onclick=()=>{blinkOn=!blinkOn;$('blink').ariaPressed=String(blinkOn);clearInterval(blinkTimer);blinkPhase=false;if(blinkOn)blinkTimer=setInterval(()=>{blinkPhase=!blinkPhase;draw();},600);draw();};
+
+addEventListener('keydown',e=>{
+  const t=e.target,k=e.key.toLowerCase(),range=t.type==='range';
+  if((e.ctrlKey||e.metaKey)&&(k==='z'||k==='y')){e.preventDefault();k==='y'||e.shiftKey?timeTravel(redoStack,undoStack):timeTravel(undoStack,redoStack);return;}
+  if(e.ctrlKey||e.metaKey||e.altKey||t.tagName==='SELECT'||!ready())return;
+  if(k==='b'||k==='f'){if(holdKey!==k){holdKey=k;draw();}return;}
+  if(k==='escape')return cancelPending();
+  if(k==='0')return fitView(); if(k==='+'||k==='=')return zoomAll(1.4); if(k==='-')return zoomAll(1/1.4);
+  if(sel==null)return;
+  if(k==='delete'||k==='backspace'){e.preventDefault();return deletePin(sel);}
+  if(k==='l')return toggleLock(sel);
+  const a={arrowleft:[-1,0],arrowright:[1,0],arrowup:[0,-1],arrowdown:[0,1]}[k];
+  if(a&&!range&&!drag){e.preventDefault();const p=S.pins.find(p=>p.id===sel);if(!p||p.id===pending)return;if(p.locked)return toast('That pin is locked. Unlock it to move it.');
+    if(!e.repeat)snapshot();const n=e.shiftKey?10:1;p.o=[p.o[0]+a[0]*n,p.o[1]+a[1]*n];commit();}
+});
+addEventListener('keyup',e=>{if(e.key.toLowerCase()===holdKey){holdKey=null;draw();}});
+addEventListener('blur',()=>{holdKey=null;draw();});
+
+/* ===== Session: autosave, JSON =========================================== */
+const STORE='dermalign',OLD='photo-align'; // OLD: name before the rename, still readable
+const isSession=d=>d?.format===STORE||d?.format===OLD;
+const pairKey=()=>['O','F'].map(k=>`${img[k].name}|${img[k].w}x${img[k].h}|${img[k].file.size}`).join('||');
+const readStore=()=>{try{const v=JSON.parse(localStorage.getItem(STORE)??localStorage.getItem(OLD));return v&&typeof v==='object'?v:{};}catch{return{};}};
+function sessionData(){
+  const info=i=>({name:i.name,width:i.w,height:i.h});
+  return{format:STORE,version:1,saved:new Date().toISOString(),original:info(img.O),final:info(img.F),
+    warp:{type:S.model,used:fit.used,smoothness:S.smooth},
+    pins:placed().map(p=>({id:p.id,final:p.f,original:p.o,locked:p.locked})),
+    marks:S.marks.map(m=>({id:m.id,final:m.f,original:f2o(m.f)})),
+    display:{opacity:num('opacity'),brightness:num('bright'),contrast:num('contrast')}};
+}
+let saveT;function save(){clearTimeout(saveT);saveT=setTimeout(saveNow,300);}
+function saveNow(){clearTimeout(saveT);if(!ready())return;try{const all=readStore();all[pairKey()]=sessionData();
+  const keys=Object.keys(all).sort((a,b)=>String(all[b].saved).localeCompare(String(all[a].saved)));for(const k of keys.slice(20))delete all[k];
+  localStorage.setItem(STORE,JSON.stringify(all));}catch{/* storage blocked or full: JSON export still works */}}
+addEventListener('pagehide',saveNow);
+function parseSession(d){ // returns new state, or throws with a readable message
+  if(!isSession(d)||!Array.isArray(d.pins))throw Error('That file is not a DermAlign session.');
+  const scale=(i,s,n)=>{if(!(s?.width>0&&s?.height>0))throw Error('The session file has no photo sizes.');const x=i.w/s.width,y=i.h/s.height;
+    if(Math.abs(x/y-1)>.01)throw Error(`These pins were made for a different ${n} photo (${s.width} × ${s.height}).`);return[x,y];};
+  const so=scale(img.O,d.original,'original'),sf=scale(img.F,d.final,'final');
+  const pt=(p,s)=>{if(!Array.isArray(p)||p.length!==2||!p.every(Number.isFinite))throw Error('The session file has a broken coordinate.');return[p[0]*s[0],p[1]*s[1]];};
+  const ids=L=>{const seen=new Set();return L.map((x,i)=>{const id=Number.isInteger(x.id)&&x.id>0&&!seen.has(x.id)?x.id:Math.max(i,...seen)+1;seen.add(id);return id;});};
+  if(d.pins.length>MAX_PINS)throw Error(`That session has more than ${MAX_PINS} pins.`);
+  const marks=Array.isArray(d.marks)?d.marks.slice(0,500):[],pi=ids(d.pins),mi=ids(marks);
+  return{pins:d.pins.map((p,i)=>({id:pi[i],f:pt(p.final,sf),o:pt(p.original,so),locked:p.locked===true})),
+    marks:marks.map((m,i)=>({id:mi[i],f:pt(m.final,sf)})),
+    model:d.warp?.type==='auto'||Object.hasOwn(Warp.need,d.warp?.type)?d.warp.type:'auto',
+    smooth:Math.max(0,Math.min(100,Math.round(+d.warp?.smoothness)||0))};
+}
+function applySession(d){
+  const s=parseSession(d);if(pending!=null)cancelPending();snapshot();S=s;sel=null;
+  for(const[id,k]of[['opacity','opacity'],['bright','brightness'],['contrast','contrast']])if(Number.isFinite(d.display?.[k]))$(id).value=d.display[k];
+  showSliders();commit();
+}
+$('loadJson').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;
+  try{let d;try{d=JSON.parse(await file.text());}catch{throw Error('That file is not valid JSON.');}
+    if(!ready()){if(!isSession(d))throw Error('That file is not a DermAlign session.');pendingImport=d;return toast('Pins will load once both photos are open.');}
+    applySession(d);toast(`Loaded ${S.pins.length} pins.`);
+  }catch(x){toast(x.message);}};
+function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4);}
+const stem=()=>img.F.name.replace(/\.[^.]+$/,'')+'-aligned';
+$('saveJson').onclick=()=>{if(pending!=null)cancelPending();download(new Blob([JSON.stringify(sessionData(),null,2)],{type:'application/json'}),stem()+'.json');};
+
+/* ===== PNG export at the original's full size, drawn in tiles ============ */
+async function exportPng(){
+  const{O,F}=img,max=Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),TOUCH?4096:1e9),k=Math.min(1,Math.sqrt((TOUCH?16e6:2e8)/(O.w*O.h))),ow=Math.floor(O.w*k),oh=Math.floor(O.h*k),T=1024,temp=[];
+  const full=async i=>{if(Math.max(i.w,i.h)<=i.live)return i.tex;const{b}=await decode(i.file,max);const t=makeTexture(b);b.close();temp.push(t);return t;};
+  const fb=gl.createFramebuffer(),rt=gl.createTexture();
+  try{
+    const tO=await full(O),tF=await full(F);
+    const out=document.createElement('canvas');out.width=ow;out.height=oh;const c=out.getContext('2d');if(!c)throw Error('The photo is too large to export in this browser.');
+    gl.bindTexture(gl.TEXTURE_2D,rt);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,T,T,0,gl.RGBA,gl.UNSIGNED_BYTE,null);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,rt,0);
+    gl.disable(gl.SCISSOR_TEST);gl.viewport(0,0,T,T);
+    for(let y=0;y<oh;y+=T)for(let x=0;x<ow;x+=T){
+      paint([1/k,1/k,x/k,y/k],fit,{base:1,alpha:num('expOp')/100},tO,tF);
+      const d=new ImageData(T,T);gl.readPixels(0,0,T,T,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(d.data.buffer));c.putImageData(d,x,y);
+    }
+    if($('expPins').checked){
+      c.setTransform(k,0,0,k,0,0);const g=Math.max(1,Math.max(O.w,O.h)/1200);
+      for(const p of placed()){const[x,y]=p.o;for(const[col,w]of[['#000b',4],['#4fd8e6',1.8]]){c.beginPath();c.arc(x,y,9*g,0,7);c.strokeStyle=col;c.lineWidth=w*g;c.stroke();}text(c,String(p.id),x+13*g,y-11*g,'#4fd8e6',13*g);}
+      for(const m of S.marks){const o=f2o(m.f);if(o)drawMark(c,o,m.id,g);}
+    }
+    const blob=await new Promise(r=>out.toBlob(r,'image/png'));if(!blob)throw Error('The photo is too large to export in this browser.');
+    return blob;
+  }finally{gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.deleteFramebuffer(fb);gl.deleteTexture(rt);temp.forEach(t=>gl.deleteTexture(t));draw();}
+}
+$('savePng').onclick=async()=>{const b=$('savePng');if(pending!=null)cancelPending();b.disabled=true;toast('Rendering at full size…',6e4);
+  try{const f=await exportPng();if(TOUCH){URL.revokeObjectURL($('savedImg').src);const u=URL.createObjectURL(f);$('savedImg').src=u;$('savedLink').href=u;$('savedLink').download=stem()+'.png';$('toast').hidden=true;$('saved').showModal();}else{download(f,stem()+'.png');toast('PNG saved.');}}catch(e){toast('Export failed: '+e.message);}b.disabled=false;};
+
+/* ===== Loading photos ==================================================== */
+let dragDepth=0;
+function showDrop(){const d=$('drop');d.hidden=!!ready()&&!dragDepth;d.classList.toggle('dragging',!!ready());
+  if(img.O)$('nameO').textContent=img.O.name;if(img.F)$('nameF').textContent=img.F.name;}
+async function load(slot,file){
+  if(!file||!gl)return;
+  try{
+    const live=Math.min(TOUCH?3072:LIVE_MAX,gl.getParameter(gl.MAX_TEXTURE_SIZE));
+    let r;try{r=await decode(file,live);}catch{throw Error(`This browser could not open ${file.name}. Convert it to JPEG or PNG (iPhone HEIC files often need this).`);}
+    if(ready()){if(pending!=null)cancelPending();saveNow();}
+    const old=img[slot];img[slot]={file,name:file.name,w:r.w,h:r.h,live,tex:makeTexture(r.b)};r.b.close();if(old)gl.deleteTexture(old.tex);
+    S={...S,pins:[],marks:[]};undoStack=[];redoStack=[];sel=pending=null;
+    if(ready()){
+      fit=Warp.identity();fitView();
+      const saved=pendingImport||readStore()[pairKey()],imported=!!pendingImport;pendingImport=null;
+      if(saved)try{applySession(saved);if(S.pins.length||S.marks.length)toast(imported?`Loaded ${S.pins.length} pins.`:`Restored your last session for these photos: ${S.pins.length} pins.`);undoStack=[];}catch(e){toast(e.message);}
+      refit();
+    }
+  }catch(e){toast(e.message,9000);}
+  showDrop();renderPanel();draw();
+}
+for(const s of['O','F'])$('file'+s).onchange=e=>{const f=e.target.files[0];e.target.value='';load(s,f);};
+document.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>$('file'+b.dataset.pick).click());
+const hasFiles=e=>[...(e.dataTransfer?.types||[])].includes('Files');
+addEventListener('dragenter',e=>{if(hasFiles(e)){e.preventDefault();dragDepth++;showDrop();}});
+addEventListener('dragleave',e=>{if(hasFiles(e)){dragDepth=Math.max(0,dragDepth-1);hot(null);showDrop();}});
+const hot=z=>document.querySelectorAll('.zone').forEach(x=>x.classList.toggle('hot',x===z));
+addEventListener('dragover',e=>{if(hasFiles(e)){e.preventDefault();hot(e.target.closest?.('.zone'));}});
+addEventListener('drop',async e=>{if(!hasFiles(e))return;e.preventDefault();dragDepth=0;hot(null);
+  const z=e.target.closest?.('.zone')?.dataset.slot,f=[...e.dataTransfer.files];showDrop();
+  if(!z)return toast('Drop the photo on the Original or Final box.');
+  await load(z,f[0]);if(f[1])await load(z==='O'?'F':'O',f[1]);});
+
+try{initGL();}catch(e){toast('Graphics setup failed: '+e.message,1e9);}
+new ResizeObserver(resize).observe($('stage'));
+showSliders();showDrop();renderPanel();resize();
+</script>
+</body>
+</html>
