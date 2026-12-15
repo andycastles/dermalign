@@ -193,7 +193,7 @@ dialog a{color:var(--accent)}
       <dt>Two fingers</dt><dd>pan and zoom</dd>
       <dt>Right-drag, wheel</dt><dd>pan, zoom (or choose Pan)</dd>
       <dt>Hold <kbd>B</kbd> / <kbd>F</kbd></dt><dd>original only / final only</dd>
-      <dt>Arrows</dt><dd>nudge selected pin 1 px (<kbd>Shift</kbd> 10)</dd>
+      <dt>Arrows</dt><dd>nudge selected pin 1 px (<kbd>Shift</kbd> 10), on the photo you last touched it</dd>
       <dt><kbd>L</kbd> <kbd>Del</kbd></dt><dd>lock, delete selected pin</dd>
       <dt><kbd>0</kbd> <kbd>+</kbd> <kbd>−</kbd></dt><dd>fit, zoom</dd>
       <dt><kbd>Ctrl</kbd> <kbd>Z</kbd></dt><dd>undo (<kbd>Shift</kbd> to redo)</dd>
@@ -202,8 +202,8 @@ dialog a{color:var(--accent)}
 </aside>
 
 <div id="bar">
-  <label>Opacity <input type="range" id="opacity2" min="0" max="100" value="50"></label>
-  <div class="group"><button data-hold="b">Hold: original</button><button data-hold="f">Hold: final</button></div>
+  <label id="opRow">Opacity <input type="range" id="opacity2" min="0" max="100" value="50"></label>
+  <div class="group" id="layers" role="group" aria-label="Photo shown"><button data-layer="O" aria-pressed="false">Original</button><button data-layer="both" aria-pressed="true">Both</button><button data-layer="F" aria-pressed="false">Final</button></div>
   <div class="group" id="nudges">
     <button data-n="-1,0" aria-label="Nudge left">←</button><button data-n="1,0" aria-label="Nudge right">→</button><button data-n="0,-1" aria-label="Nudge up">↑</button><button data-n="0,1" aria-label="Nudge down">↓</button>
   </div>
@@ -388,6 +388,9 @@ let tool='pin',viewMode='overlay',sel=null,pending=null,pendingImport=null;
 let hover=null,drag=null,holdKey=null,blinkOn=false,blinkPhase=false,blinkTimer=0;
 const viewA={x:0,y:0,z:1},viewB={x:0,y:0,z:1};
 let W=0,H=0,dpr=1,dirty=false;
+let shown='both';   // overlay shows 'O', 'both' or 'F'
+let side='O';       // photo on which the selected pin was last touched
+const arrowSide=()=>viewMode==='side'?side:'O';
 const num=id=>+$(id).value;
 const ready=()=>img.O&&img.F;
 const clone=o=>JSON.parse(JSON.stringify(o));
@@ -539,7 +542,8 @@ function render(){
   const ro=$('readout');
   if(!ready()||!gl){ro.innerHTML='<span>Load both photos to start.</span>';return;}
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.enable(gl.SCISSOR_TEST);
-  const force=holdKey==='b'||(blinkOn&&!blinkPhase)?ONLY_O:holdKey==='f'||blinkOn?{base:1,alpha:1}:null;
+  const now=holdKey==='b'?'O':holdKey==='f'?'F':blinkOn?(blinkPhase?'F':'O'):shown;
+  const force=now==='O'?ONLY_O:now==='F'?{base:1,alpha:1}:null;
   const pr=probe(),R=panes();
   gl.scissor(0,0,glc.width,glc.height);gl.clearColor(.07,.07,.07,1);gl.clear(gl.COLOR_BUFFER_BIT);
   for(const r of R){
@@ -550,7 +554,11 @@ function render(){
     for(const m of S.marks){const p=r.kind==='raw'?toP(m.f):f2o(m.f);if(p)drawMark(ctx,toScreen(r,p),m.id,1);}
     for(const p of S.pins)drawPin(r,p);
     if(pr){const p=r.kind==='raw'?pr.f&&toP(pr.f):pr.o;if(p)crosshair(toScreen(r,p),r);}
-    if(r.kind!=='over')label(r.kind==='orig'?'Original':r.kind==='raw'?'Final, unwarped':'Final, warped',r.x+10,r.y+10);
+    if(r.kind!=='over'){
+      const on=tool==='pin'&&sel!=null&&(r.kind==='orig')===(side==='O')&&!(pending!=null&&side==='O');
+      if(on){ctx.strokeStyle='#4fd8e6';ctx.lineWidth=3;ctx.strokeRect(r.x+1.5,r.y+1.5,r.w-3,r.h-3);}
+      label((r.kind==='orig'?'Original':r.kind==='raw'?'Final, unwarped':'Final, warped')+(on?`: arrows move pin ${sel} here`:''),r.x+10,r.y+10);
+    }
     ctx.restore();
   }
   if(pr&&$('loupe').checked)drawLoupe(pr);
@@ -633,7 +641,7 @@ over.addEventListener('pointerdown',e=>{
   const hit=e.button===0&&tool==='pin'&&!placing?hitPin(r,m.x,m.y,e.pointerType==='touch'):null;
   drag={t:performance.now(),x0:m.x,y0:m.y,create:e.button===0&&tool==='pin'&&r.kind==='over',scrub:tool==='probe'&&e.pointerType==='touch',v:r.v,vx:r.v.x,vy:r.v.y,button:e.button,pane:r.kind,r,moved:false};
   if(hit){
-    sel=hit.id;renderPanel();drag.hit=true;
+    sel=hit.id;side=r.kind==='orig'||r.kind==='over'?'O':'F';renderPanel();drag.hit=true;
     if(hit.locked)drag.refused=true;
     else{const at=toScreen(r,pinSpot(r,hit));Object.assign(drag,{pin:hit,dx:at[0]-m.x,dy:at[1]-m.y,frozen:fit,reseat:e.shiftKey||r.kind==='warp'});}
   }
@@ -650,6 +658,7 @@ over.addEventListener('pointermove',e=>{
     if(!drag.moved&&Math.hypot(m.x-drag.x0,m.y-drag.y0)>(e.pointerType==='touch'?8:3)){
       drag.moved=true; if(drag.pin&&drag.pin.id!==pending)snapshot();
       if(drag.create&&!drag.hit)startPull(drag);
+      if(drag.pin&&shown!=='both')setLayer('both');
       if(drag.refused)toast('That pin is locked. Unlock it to move it.');
     }
     if(drag.moved){
@@ -661,6 +670,24 @@ over.addEventListener('pointermove',e=>{
   draw();
 });
 const clampTo=(p,i)=>[Math.max(0,Math.min(i.w,p[0])),Math.max(0,Math.min(i.h,p[1]))];
+function setLayer(v){shown=v;document.querySelectorAll('[data-layer]').forEach(b=>b.ariaPressed=String(b.dataset.layer===v));draw();}
+/* Move the selected pin by (dx,dy): screen pixels if screen is true, else photo pixels. */
+function nudgePin(dx,dy,screen,snap=true){
+  const p=S.pins.find(p=>p.id===sel);
+  if(!p){toast('Tap a pin first.');return null;}
+  if(p.locked){toast('That pin is locked. Unlock it to move it.');return null;}
+  const onF=arrowSide()==='F',wait=p.id===pending;
+  if(wait&&!onF){toast('Tap its match on the original first.');return null;}
+  const r=panes()[onF?1:0],k=screen?1/r.v.z:1;let f=null,o=null;
+  if(!onF)o=[p.o[0]+dx*k,p.o[1]+dy*k];
+  else if(r.kind==='raw'){const q=toP(p.f),u=screen?k:base().s;f=clampTo(fromP([q[0]+dx*u,q[1]+dy*u]),img.F);}
+  else{const at=wait?f2o(p.f):p.o;if(!at)return null;const q=[at[0]+dx*k,at[1]+dy*k];f=o2f(q);if(!inside(f,img.F))return null;if(!wait)o=q;}
+  if(snap&&!wait)snapshot();
+  if(f)p.f=f;if(o)p.o=o;
+  if(shown!=='both')setLayer('both');
+  commit();
+  const at=r.kind==='raw'?toP(p.f):wait?f2o(p.f):p.o;return at&&toScreen(r,at);
+}
 function startPull(d){ // pin the pressed point of the final photo, then drag it
   const q=toSpace(d.r,d.x0,d.y0),f=o2f(q);
   if(!inside(f,img.F))return; // off the photo: pan instead
@@ -697,13 +724,13 @@ function click(r,m){
   }
   if(r.kind==='orig'){
     if(pending==null)return toast('Click the landmark on the final photo first, then its match here.');
-    const p=S.pins.find(p=>p.id===pending);p.o=q;pending=null;return commit();
+    const p=S.pins.find(p=>p.id===pending);p.o=q;pending=null;side='O';return commit();
   }
   if(!inside(f,img.F))return toast('That spot is outside the final photo.');
-  if(pending!=null){S.pins.find(p=>p.id===pending).f=f;return commit();}
+  if(pending!=null){S.pins.find(p=>p.id===pending).f=f;side='F';return commit();}
   if(S.pins.length>=MAX_PINS)return toast(`The limit is ${MAX_PINS} pins.`);
   snapshot();
-  const p={id:nextId(S.pins),f,o:r.kind==='raw'?f2o(f)||toP(f):q,locked:false};S.pins.push(p);sel=p.id;
+  const p={id:nextId(S.pins),f,o:r.kind==='raw'?f2o(f)||toP(f):q,locked:false};S.pins.push(p);sel=p.id;side=r.kind==='over'?'O':'F';
   if(r.kind!=='over'){pending=p.id;toast(`Now click the same landmark on the original for pin ${p.id}. Esc cancels.`);}
   commit();
 }
@@ -735,7 +762,7 @@ function renderPanel(){
   $('undo').disabled=!undoStack.length;$('redo').disabled=!redoStack.length;
   $('clearPins').disabled=!S.pins.length;for(const b of['savePng','saveJson'])$(b).disabled=!ready();
   $('rawRow').hidden=viewMode!=='side';
-  $('delSel').hidden=tool!=='pin';$('delSel').disabled=sel==null;$('markHere').hidden=tool!=='probe';$('nudges').hidden=tool==='pan';
+  $('delSel').hidden=tool!=='pin';$('delSel').disabled=sel==null;$('markHere').hidden=tool!=='probe';$('nudges').hidden=tool==='pan';$('layers').hidden=$('opRow').hidden=viewMode==='side';
   if(key)document.querySelector(`[data-k="${key}"]`)?.focus({preventScroll:true});
 }
 document.querySelector('aside').addEventListener('click',e=>{
@@ -746,7 +773,7 @@ document.querySelector('aside').addEventListener('click',e=>{
   else if(d.mdel){snapshot();S.marks=S.marks.filter(m=>m.id!==+d.mdel);commit();}
 });
 function setTool(t){cancelPending();tool=t;hover=null;renderPanel();document.querySelectorAll('[data-tool]').forEach(b=>b.ariaPressed=String(b.dataset.tool===t));draw();}
-function setView(v){cancelPending();viewMode=v;document.querySelectorAll('[data-view]').forEach(b=>b.ariaPressed=String(b.dataset.view===v));fitView();renderPanel();save();}
+function setView(v){cancelPending();viewMode=v;document.querySelectorAll('[data-view]').forEach(b=>b.ariaPressed=String(b.dataset.view===v));setLayer('both');renderPanel();resize();fitView();save();}
 document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>setView(b.dataset.view));
 $('undo').onclick=()=>timeTravel(undoStack,redoStack);$('redo').onclick=()=>timeTravel(redoStack,undoStack);
@@ -758,18 +785,16 @@ $('smooth').oninput=()=>{if(!smoothing){snapshot();smoothing=true;}S.smooth=num(
 $('smooth').onchange=()=>{smoothing=false;commit();};
 const SLIDERS={opacity:'%',bright:'',contrast:'',loupeZ:'×',expOp:'%'};
 function showSliders(){$('opacity2').value=$('opacity').value;for(const k in SLIDERS)$(k+'V').value=$(k).value+SLIDERS[k];}
-for(const k in SLIDERS)$(k).oninput=()=>{showSliders();draw();save();};
-$('opacity2').oninput=()=>{$('opacity').value=$('opacity2').value;showSliders();draw();save();};
+for(const k in SLIDERS)$(k).oninput=()=>{if(k==='opacity'&&shown!=='both')setLayer('both');showSliders();draw();save();};
+$('opacity2').oninput=()=>{if(shown!=='both')setLayer('both');$('opacity').value=$('opacity2').value;showSliders();draw();save();};
 $('panelBtn').onclick=()=>{const o=document.body.classList.toggle('panel');$('panelBtn').ariaExpanded=String(o);$('panelBtn').textContent=o?'Less':'More';};
-document.querySelectorAll('[data-hold]').forEach(b=>{b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);holdKey=b.dataset.hold;draw();};b.onpointerup=b.onpointercancel=()=>{holdKey=null;draw();};b.oncontextmenu=e=>e.preventDefault();});
+document.querySelectorAll('[data-layer]').forEach(b=>b.onclick=()=>setLayer(b.dataset.layer));
 let nudgeT;
 document.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{
   if(!ready())return;const[x,y]=b.dataset.n.split(',').map(Number);
   if(tool==='probe'){if(!hover)return toast('Tap a spot first.');hover={x:hover.x+x,y:hover.y+y};return draw();}
-  const p=S.pins.find(p=>p.id===sel);if(!p||p.id===pending)return toast('Tap a pin first.');if(p.locked)return toast('That pin is locked. Unlock it to move it.');
-  // one screen pixel, so zooming in gives finer steps
-  snapshot();p.o=[p.o[0]+x/viewA.z,p.o[1]+y/viewA.z];commit();
-  const s=toScreen(panes()[0],p.o);hover={x:s[0],y:s[1]};draw();clearTimeout(nudgeT);nudgeT=setTimeout(()=>{if(!drag&&tool==='pin'){hover=null;draw();}},2500);
+  const s=nudgePin(x,y,true);if(!s)return; // one screen pixel, so zooming in gives finer steps
+  hover={x:s[0],y:s[1]};draw();clearTimeout(nudgeT);nudgeT=setTimeout(()=>{if(!drag&&tool==='pin'){hover=null;draw();}},2500);
 });
 $('delSel').onclick=()=>{if(sel!=null)deletePin(sel);};
 $('markHere').onclick=()=>{const q=probe();if(!q)return toast('Tap a spot first.');if(!inside(q.f,img.F))return toast('That spot is outside the final photo.');snapshot();S.marks.push({id:nextId(S.marks),f:q.f});commit();};
@@ -791,8 +816,7 @@ addEventListener('keydown',e=>{
   if(k==='delete'||k==='backspace'){e.preventDefault();return deletePin(sel);}
   if(k==='l')return toggleLock(sel);
   const a={arrowleft:[-1,0],arrowright:[1,0],arrowup:[0,-1],arrowdown:[0,1]}[k];
-  if(a&&!range&&!drag){e.preventDefault();const p=S.pins.find(p=>p.id===sel);if(!p||p.id===pending)return;if(p.locked)return toast('That pin is locked. Unlock it to move it.');
-    if(!e.repeat)snapshot();const n=e.shiftKey?10:1;p.o=[p.o[0]+a[0]*n,p.o[1]+a[1]*n];commit();}
+  if(a&&!range&&!drag){e.preventDefault();const n=e.shiftKey?10:1;nudgePin(a[0]*n,a[1]*n,false,!e.repeat);}
 });
 addEventListener('keyup',e=>{if(e.key.toLowerCase()===holdKey){holdKey=null;draw();}});
 addEventListener('blur',()=>{holdKey=null;draw();});
